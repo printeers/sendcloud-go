@@ -46,8 +46,13 @@ type ParcelParams struct {
 	// (grams). For example: decimal.New(20, -3) specifies 20 grams.
 	Weight decimal.Decimal
 
-	CustomsInvoiceNr        string
-	CustomsShipmentType     int64
+	CustomsInvoiceNr    string
+	CustomsShipmentType int64
+	// TaxNumbers are the identification numbers printed on the customs
+	// documents. When any is set, the request carries a customs_information
+	// object holding them together with CustomsInvoiceNr and
+	// CustomsShipmentType.
+	TaxNumbers              ParcelTaxNumbers
 	ParcelItems             []ParcelParamsItem
 	TotalOrderValue         decimal.Decimal
 	TotalOrderValueCurrency string
@@ -55,6 +60,22 @@ type ParcelParams struct {
 	ShippingMethodCheckoutName *string
 	// When set to true configured shipping rules will be applied before creating the label and announcing the Parcel
 	ApplyShippingRules *bool
+}
+
+// ParcelTaxNumbers lists the identification numbers per party.
+type ParcelTaxNumbers struct {
+	Sender           []TaxNumber `json:"sender"`
+	Receiver         []TaxNumber `json:"receiver"`
+	ImporterOfRecord []TaxNumber `json:"importer_of_record"`
+}
+
+// TaxNumber is one identification number of a party on the customs documents.
+type TaxNumber struct {
+	// Name is the tax number abbreviation, for example VAT, EORI, IOSS or VOEC.
+	Name string `json:"name"`
+	// CountryCode is the issuing country (ISO 3166-1 alpha-2).
+	CountryCode string `json:"country_code"`
+	Value       string `json:"value"`
 }
 
 type ParcelParamsItem struct {
@@ -149,11 +170,18 @@ type ParcelRequest struct {
 	Shipment                   *CreateParcelShipmentRequest `json:"shipment,omitempty"`
 	CustomsInvoiceNr           string                       `json:"customs_invoice_nr"`
 	CustomsShipmentType        int64                        `json:"customs_shipment_type"`
+	CustomsInformation         *ParcelCustomsInformation    `json:"customs_information,omitempty"`
 	ParcelItems                []ParcelRequestItem          `json:"parcel_items"`
 	TotalOrderValue            string                       `json:"total_order_value"`
 	TotalOrderValueCurrency    string                       `json:"total_order_value_currency"`
 	ShippingMethodCheckoutName *string                      `json:"shipping_method_checkout_name,omitempty"`
 	ApplyShippingRules         *bool                        `json:"apply_shipping_rules,omitempty"`
+}
+
+type ParcelCustomsInformation struct {
+	CustomsInvoiceNr    string           `json:"customs_invoice_nr"`
+	CustomsShipmentType int64            `json:"customs_shipment_type"`
+	TaxNumbers          ParcelTaxNumbers `json:"tax_numbers"`
 }
 
 type ParcelRequestItem struct {
@@ -293,6 +321,18 @@ func (p *ParcelParams) GetPayload() interface{} {
 			HsCode:        item.HsCode,
 			OriginCountry: item.OriginCountry,
 			SKU:           item.SKU,
+		}
+	}
+	if len(p.TaxNumbers.Sender)+len(p.TaxNumbers.Receiver)+len(p.TaxNumbers.ImporterOfRecord) > 0 {
+		// The API requires all three lists, so absent ones are sent empty.
+		parcel.CustomsInformation = &ParcelCustomsInformation{
+			CustomsInvoiceNr:    p.CustomsInvoiceNr,
+			CustomsShipmentType: p.CustomsShipmentType,
+			TaxNumbers: ParcelTaxNumbers{
+				Sender:           append([]TaxNumber{}, p.TaxNumbers.Sender...),
+				Receiver:         append([]TaxNumber{}, p.TaxNumbers.Receiver...),
+				ImporterOfRecord: append([]TaxNumber{}, p.TaxNumbers.ImporterOfRecord...),
+			},
 		}
 	}
 	if p.Length != 0 {
