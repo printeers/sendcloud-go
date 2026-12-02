@@ -40,6 +40,39 @@ func TestGetPayload(t *testing.T) {
 	}
 }
 
+func TestGetPayloadTaxNumbers(t *testing.T) {
+	plain := sendcloud.ParcelParams{CustomsInvoiceNr: "INV-1"}
+	without, err := json.Marshal(plain.GetPayload())
+	assert.NoError(t, err)
+	assert.NotContains(t, string(without), "customs_information")
+
+	params := sendcloud.ParcelParams{
+		CustomsInvoiceNr:    "INV-1",
+		CustomsShipmentType: int64(sendcloud.CustomsShipmentTypeCommercialGoods),
+		TaxNumbers: sendcloud.ParcelTaxNumbers{
+			Sender: []sendcloud.TaxNumber{{Name: "VOEC", CountryCode: "NO", Value: "2012345"}},
+		},
+	}
+	b, err := json.Marshal(params.GetPayload())
+	assert.NoError(t, err)
+
+	var obj struct {
+		Parcel struct {
+			CustomsInformation json.RawMessage `json:"customs_information"`
+		} `json:"parcel"`
+	}
+	assert.NoError(t, json.Unmarshal(b, &obj))
+	assert.JSONEq(t, `{
+		"customs_invoice_nr": "INV-1",
+		"customs_shipment_type": 2,
+		"tax_numbers": {
+			"sender": [{"name": "VOEC", "country_code": "NO", "value": "2012345"}],
+			"receiver": [],
+			"importer_of_record": []
+		}
+	}`, string(obj.Parcel.CustomsInformation))
+}
+
 func TestGetResponse(t *testing.T) {
 	tests := []struct {
 		Name     string
